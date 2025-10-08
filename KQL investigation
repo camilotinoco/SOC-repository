@@ -1,0 +1,63 @@
+Your task is to use KQL to answer the following:
+
+Which accounts are experiencing the most failed logons?
+
+Were there any successful logins for those accounts? If so, from where?
+
+What would you recommend if this were a real client incident?
+
+
+Investigation Summary
+Multiple accounts showed high volumes of failed logon attempts using NTLM authentication on October 4, 2025, between 15:34 and 15:34. Activity was detected across several hosts, mainly “SOC-FW-RDP” and “SHIR-Hive”. The behavior is consistent with a brute-force attack.
+ 
+Findings
+•	Event ID 4625 (Failed Logon) detected.
+•	Accounts most targeted: \ADMINISTRATOR, \admin, \administrator.
+•	Authentication method: NTLM (legacy, insecure).
+•	Affected hosts: mainly SOC-FW-RDP, SHIR-Hive, SOC-FW, SHIR-SAP.
+•	Thousands of attempts concentrated within one minute, indicating automation.
+Investigation Summary (What happened)
+Attackers attempted to guess credentials by repeatedly trying to authenticate using NTLM across multiple hosts. All attempts failed, but the short timeframe and high volume confirm brute-force behavior. On the other hand, there are no successful logons [Filtered by Event code: 4624] and the passwords have not been reset yet [Filtered by Event code: 4740].
+
+Who, What, When, Where, Why, How
+•	Who: Unknown external or internal actor; multiple administrative accounts targeted.
+•	What: Brute-force attempt via NTLM authentication; thousands of failed logons (Event ID 4625).
+•	When: October 4, 2025, 15:34 (all attempts within one minute).
+•	Where: Hosts SOC-FW-RDP, SHIR-Hive, SOC-FW, SHIR-SAP.
+•	Why: Most likely a bot or automated script using password dictionaries to gain administrative access.
+•	How: Automated tool or script using NTLM authentication against RDP or similar service.
+
+Recommendations
+1.	Block suspicious source IPs involved in the attempts.
+2.	Force password change for targeted accounts, especially admin-level.
+3.	Enable MFA for all privileged and remote users.
+4.	Implement account lockout policy to stop repeated failed logins.
+5.	Disable or restrict NTLM; enforce Kerberos or NTLMv2 instead.
+6.	Increase monitoring for Event IDs 4625 and 4624 to detect future brute-force or successful logins.
+7.	Review firewall and RDP access; limit exposure to trusted networks.
+
+
+KQL Queries used:
+
+Checking further deatils (Accounts, authentication methods, hosts and timestamp):
+SecurityEvent_CL
+| where EventID_s == "4625"
+| summarize 
+    FailedLogons = count(),
+    Hosts = make_set(Computer),
+    AuthTypes = make_set(AuthenticationPackageName_s),
+    TimeRange = make_list(bin(TimeGenerated, 1h))
+  by Account_s
+| sort by FailedLogons desc
+
+Checking account block activities:
+SecurityEvent_CL
+| where EventID_s == "4740"
+| summarize BlockedAccount = count() by Account_s
+| where BlockedAccount >= 1000
+
+Checking any successfull logon
+SecurityEvent_CL
+| where EventID_s == "4623"
+| summarize SucecssfullLogon = count() by Account_s
+| where SuccessfullLogon >= 1000
